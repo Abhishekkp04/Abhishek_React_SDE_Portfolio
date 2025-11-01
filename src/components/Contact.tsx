@@ -2,16 +2,13 @@ import { motion } from 'framer-motion';
 import { useInView } from 'framer-motion';
 import { useRef, useState } from 'react';
 import { Mail, MapPin, Phone, Send } from 'lucide-react';
-import emailjs from '@emailjs/browser';
 
 export default function Contact() {
   const ref = useRef(null);
   const formRef = useRef<HTMLFormElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
 
-  const serviceId = import.meta.env.VITE_EMAILJS_SERVICE_ID as string | undefined;
-  const templateId = import.meta.env.VITE_EMAILJS_TEMPLATE_ID as string | undefined;
-  const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY as string | undefined;
+  const web3FormsKey = import.meta.env.VITE_WEB3FORMS_KEY as string | undefined;
 
   const [formData, setFormData] = useState({
     name: '',
@@ -33,32 +30,32 @@ export default function Contact() {
     setStatus('sending');
 
     try {
-      if (!serviceId || !templateId || !publicKey) {
-        throw new Error('Missing EmailJS environment variables');
+      if (!web3FormsKey) {
+        throw new Error('Missing Web3Forms API key');
       }
 
-      const templateParams = {
-        from_name: formData.name,
-        from_email: formData.email,
-        reply_to: formData.email,
-        subject: `New contact from ${formData.name}`,
-        message: `You received a new contact submission.\n\nName: ${formData.name}\nEmail: ${formData.email}\n\nMessage:\n${formData.message}`,
-        to_name: 'Your Name',
-      };
+      const formDataToSend = new FormData();
+      formDataToSend.append('access_key', web3FormsKey);
+      formDataToSend.append('name', formData.name);
+      formDataToSend.append('email', formData.email);
+      formDataToSend.append('message', formData.message);
 
-      await emailjs.send(
-        serviceId,
-        templateId,
-        templateParams,
-        publicKey
-      );
+      const response = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        body: formDataToSend
+      });
 
-      setStatus('success');
-      setFormData({ name: '', email: '', message: '' });
+      const data = await response.json();
 
-      setTimeout(() => setStatus('idle'), 5000);
+      if (data.success) {
+        setStatus('success');
+        setFormData({ name: '', email: '', message: '' });
+        setTimeout(() => setStatus('idle'), 5000);
+      } else {
+        throw new Error('Form submission failed');
+      }
     } catch (error) {
-      console.error('EmailJS Error:', error);
+      console.error('Web3Forms Error:', error);
       setStatus('error');
       setTimeout(() => setStatus('idle'), 5000);
     }
@@ -204,7 +201,7 @@ export default function Contact() {
                   animate={{ opacity: 1, y: 0 }}
                   className="text-red-400 text-center font-semibold"
                 >
-                  Email failed. Ensure .env has VITE_EMAILJS_SERVICE_ID, VITE_EMAILJS_TEMPLATE_ID, VITE_EMAILJS_PUBLIC_KEY
+                  Failed to send message. Ensure .env has VITE_WEB3FORMS_KEY
                 </motion.p>
               )}
             </form>
